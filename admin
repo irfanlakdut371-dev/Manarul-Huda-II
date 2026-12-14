@@ -1,0 +1,64 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Admin – Manarul Huda II</title>
+<style>
+:root{--t:#0b4f4a;--g:#c9972b;--b:#cfdcd9}*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f3f7f6;color:#13211f}
+[hidden]{display:none!important}input,select,textarea,button{font:inherit;padding:8px 10px;border:1px solid #9db5af;border-radius:7px;background:#fff}textarea{width:100%}
+button{cursor:pointer}.p{background:var(--t);color:#fff;border-color:var(--t)}.d{color:#b3261e;border-color:#e0a9a4}
+#login{max-width:340px;margin:12vh auto;background:#fff;padding:26px;border-radius:12px;border:1px solid var(--b);display:grid;gap:12px}#login h1{margin:0;font-size:22px;color:var(--t)}
+header{background:var(--t);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center}header a{color:#fff;margin-right:10px}
+nav{display:flex;gap:4px;padding:10px 18px 0}nav button{border-radius:8px 8px 0 0;border-bottom:0}nav .on{background:var(--g);border-color:var(--g);font-weight:700}
+main{padding:16px 18px;max-width:1150px;margin:auto}.card{background:#fff;border:1px solid var(--b);border-radius:10px;padding:14px;margin-bottom:12px}
+.st{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.st div{background:#fff;border:1px solid var(--b);border-radius:10px;padding:8px 16px}.st b{display:block;font-size:22px;color:var(--t)}
+.tb{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tb input{flex:1;min-width:160px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:8px 10px;border-bottom:1px solid var(--b);text-align:left;vertical-align:top}small{color:#51635f}
+.row{display:grid;gap:8px;grid-template-columns:150px 1fr auto}label{display:block;font-weight:600;margin:10px 0 3px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#13211f;color:#fff;padding:10px 18px;border-radius:8px}
+</style></head><body>
+<form id="login"><h1>Admin Pesantren</h1><input type="password" id="pw" placeholder="Password admin" autocomplete="current-password" required><button class="p">Masuk</button><small id="le" style="color:#b3261e"></small></form>
+<div id="app" hidden>
+<header><b>Admin · Manarul Huda II</b><span><a href="/" target="_blank">Lihat website</a><button id="lo">Keluar</button></span></header>
+<nav><button data-t="reg" class="on">Pendaftar</button><button data-t="news">Berita</button><button data-t="set">Pengaturan</button></nav>
+<main>
+<section id="t-reg"><div class="st" id="st"></div>
+ <div class="tb"><input id="q" placeholder="Cari nama / wali / asal sekolah"><select id="fs"><option value="">Semua status</option><option>baru</option><option>diverifikasi</option><option>diterima</option><option>ditolak</option></select><button id="csv">Ekspor CSV</button><button id="rf">Muat ulang</button></div>
+ <div class="tw"><table><thead><tr><th>Tanggal</th><th>Calon santri</th><th>Jenjang</th><th>Wali</th><th>Status</th><th></th></tr></thead><tbody id="rb"></tbody></table></div></section>
+<section id="t-news" hidden><div class="tb"><button id="nadd">+ Tambah berita</button><button class="p" id="nsv">Simpan &amp; terbitkan</button></div><div id="nl"></div></section>
+<section id="t-set" hidden><div class="card"><label>No. WhatsApp (format 628xxx)</label><input id="s-wa"><label>Email</label><input id="s-email"><label>Instagram</label><input id="s-ig"><label>Link Google Maps</label><input id="s-maps" style="width:100%">
+<label>Rekening donasi (satu per baris: Bank|No Rekening|a.n. Nama)</label><textarea id="s-bank" rows="3"></textarea>
+<label>Biaya pendaftaran (satu per baris: Komponen|Biaya)</label><textarea id="s-biaya" rows="4"></textarea><p><button class="p" id="ssv">Simpan &amp; terbitkan</button></p></div></section>
+</main></div><div id="toast" hidden></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ok=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;setTimeout(()=>t.hidden=true,2200)};
+const api=async(u,o={})=>{const r=await fetch(u,{credentials:'same-origin',headers:{'Content-Type':'application/json'},...o});let j={};try{j=await r.json()}catch(e){}if(r.status==401&&u!='/api/login')show(false);if(!r.ok)throw new Error(j.error||'Error '+r.status);return j};
+let regs=[],C={cfg:{},news:[]};
+const show=a=>{$('#login').hidden=a;$('#app').hidden=!a};
+async function init(){try{const s=await api('/api/login');show(s.admin);if(s.admin)load()}catch(e){show(false);$('#le').textContent=e.message}}
+$('#login').onsubmit=async e=>{e.preventDefault();try{await api('/api/login',{method:'POST',body:JSON.stringify({password:$('#pw').value})});$('#pw').value='';$('#le').textContent='';show(true);load()}catch(x){$('#le').textContent=x.message}};
+$('#lo').onclick=async()=>{await api('/api/login',{method:'DELETE'});show(false)};
+async function load(){try{regs=await api('/api/register')}catch(e){ok(e.message)}try{C=await api('/api/content')}catch(e){}C.cfg=C.cfg||{};C.news=C.news||[];dReg();dNews();dSet()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x==b));['reg','news','set'].forEach(t=>$('#t-'+t).hidden=t!=b.dataset.t)});
+// Pendaftar
+const SO=['baru','diverifikasi','diterima','ditolak'];
+function dReg(){const q=$('#q').value.toLowerCase(),f=$('#fs').value;
+ $('#st').innerHTML=`<div><b>${regs.length}</b>Total</div>`+SO.map(s=>`<div><b>${regs.filter(r=>r.status==s).length}</b>${s}</div>`).join('');
+ const L=regs.filter(r=>(!f||r.status==f)&&(!q||[r.n,r.w,r.as,r.al].join(' ').toLowerCase().includes(q)));
+ $('#rb').innerHTML=L.map(r=>`<tr><td>${new Date(r.ts).toLocaleDateString('id-ID')}</td><td><b>${esc(r.n)}</b> (${esc(r.jk)})<br><small>${esc(r.tl)}, ${esc(r.tg)}<br>Asal: ${esc(r.as)}<br>${esc(r.al)}</small></td><td>${esc(r.jj)}</td><td>${esc(r.w)}<br><a target="_blank" rel="noopener" href="https://wa.me/${esc(r.hp.replace(/\D/g,'').replace(/^0/,'62'))}">${esc(r.hp)}</a></td><td><select data-id="${r.id}">${SO.map(s=>`<option${s==r.status?' selected':''}>${s}</option>`).join('')}</select></td><td><button class="d" data-del="${r.id}">Hapus</button></td></tr>`).join('')||'<tr><td colspan="6">Belum ada data.</td></tr>'}
+$('#q').oninput=$('#fs').onchange=dReg;$('#rf').onclick=async()=>{regs=await api('/api/register');dReg();ok('Dimuat ulang')};
+$('#rb').onchange=async e=>{const id=e.target.dataset.id;if(!id)return;try{const r=await api('/api/register',{method:'PATCH',body:JSON.stringify({id,status:e.target.value})});regs=regs.map(x=>x.id==id?r:x);dReg();ok('Status diperbarui')}catch(x){ok(x.message)}};
+$('#rb').onclick=async e=>{const id=e.target.dataset.del;if(!id||!confirm('Hapus data pendaftar ini?'))return;try{await api('/api/register?id='+id,{method:'DELETE'});regs=regs.filter(x=>x.id!=id);dReg();ok('Terhapus')}catch(x){ok(x.message)}};
+$('#csv').onclick=()=>{const h=['Tanggal','Nama','JK','Tempat Lahir','Tgl Lahir','Jenjang','Asal Sekolah','Wali','WA','Alamat','Status'],c=v=>'"'+String(v).replace(/"/g,'""')+'"';
+ const t=[h.map(c).join(',')].concat(regs.map(r=>[new Date(r.ts).toISOString().slice(0,10),r.n,r.jk,r.tl,r.tg,r.jj,r.as,r.w,r.hp,r.al,r.status].map(c).join(','))).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='pendaftar-'+new Date().toISOString().slice(0,10)+'.csv';a.click()};
+// Berita
+function dNews(){$('#nl').innerHTML=C.news.map((n,i)=>`<div class="card"><div class="row"><input type="date" value="${esc(n.d)}" data-f="d"><input value="${esc(n.t)}" placeholder="Judul" data-f="t"><button class="d" data-rm="${i}">Hapus</button></div><textarea rows="3" placeholder="Isi singkat" data-f="x" style="margin-top:8px">${esc(n.x)}</textarea></div>`).join('')||'<p>Belum ada berita.</p>'}
+const rd=()=>C.news=[...document.querySelectorAll('#nl .card')].map(c=>({d:c.querySelector('[data-f=d]').value,t:c.querySelector('[data-f=t]').value.trim(),x:c.querySelector('[data-f=x]').value.trim()}));
+$('#nadd').onclick=()=>{rd();C.news.unshift({d:new Date().toISOString().slice(0,10),t:'',x:''});dNews()};
+$('#nl').onclick=e=>{const i=e.target.dataset.rm;if(i==null)return;rd();C.news.splice(+i,1);dNews()};
+const save=async()=>{try{await api('/api/content',{method:'PUT',body:JSON.stringify({cfg:C.cfg,news:C.news.filter(n=>n.t)})});ok('Tersimpan & terbit ✓')}catch(e){ok(e.message)}};
+$('#nsv').onclick=()=>{rd();save()};
+// Pengaturan
+const sp=s=>s.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]);
+function dSet(){const c=C.cfg;['wa','email','ig','maps'].forEach(k=>$('#s-'+k).value=c[k]||'');$('#s-bank').value=(c.bank||[]).map(b=>[b.n,b.no,b.an].join('|')).join('\n');$('#s-biaya').value=(c.biaya||[]).map(b=>b.join('|')).join('\n')}
+$('#ssv').onclick=()=>{const c=C.cfg;['wa','email','ig','maps'].forEach(k=>c[k]=$('#s-'+k).value.trim());c.wa=c.wa.replace(/\D/g,'');c.bank=sp($('#s-bank').value).map(a=>({n:a[0],no:a[1]||'',an:a[2]||''}));c.biaya=sp($('#s-biaya').value).map(a=>[a[0],a[1]||'']);rd();save()};
+init();
+</script></body></html>
