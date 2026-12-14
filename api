@@ -1,0 +1,41 @@
+const crypto=require('crypto');
+const U=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL,T=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
+exports.db=async c=>{if(!U||!T)throw new Error('Database belum dihubungkan (lihat README)');const r=await fetch(U,{method:'POST',headers:{Authorization:'Bearer '+T},body:JSON.stringify(c)});const j=await r.json();if(j.error)throw new Error(j.error);return j.result};
+const sign=p=>crypto.createHmac('sha256',process.env.AUTH_SECRET||'').update(p).digest('hex');
+exports.token=()=>{const e=Date.now()+12*36e5;return e+'.'+sign(''+e)};
+exports.isAdmin=req=>{if(!process.env.AUTH_SECRET)return false;const m=/(?:^|; )adm=([^;]+)/.exec(req.headers.cookie||'');if(!m)return false;const[e,s]=m[1].split('.');if(!e||!s||+e<Date.now())return false;const a=Buffer.from(s),b=Buffer.from(sign(e));return a.length==b.length&&crypto.timingSafeEqual(a,b)};
+exports.body=req=>typeof req.body=='string'?JSON.parse(req.body||'{}'):(req.body||{});
+exports.ip=req=>(req.headers['x-forwarded-for']||'x').split(',')[0].trim();
+
+const L=require('./_lib');
+module.exports=async(req,res)=>{try{
+ if(req.method=='GET'){const s=await L.db(['GET','content']);res.setHeader('Cache-Control','s-maxage=30, stale-while-revalidate=120');return res.json(s?JSON.parse(s):{})}
+ if(req.method=='PUT'){if(!L.isAdmin(req))return res.status(401).json({error:'Belum login'});const b=L.body(req),s=JSON.stringify({cfg:b.cfg||{},news:b.news||[]});if(s.length>60000)return res.status(413).json({error:'Data terlalu besar'});await L.db(['SET','content',s]);return res.json({ok:true})}
+ res.status(405).end()}catch(e){res.status(500).json({error:e.message})}};
+
+const crypto=require('crypto'),L=require('./_lib');
+const h=s=>crypto.createHash('sha256').update(s).digest();
+module.exports=async(req,res)=>{try{
+ if(req.method=='GET')return res.json({admin:L.isAdmin(req)});
+ if(req.method=='DELETE'){res.setHeader('Set-Cookie','adm=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict');return res.json({ok:true})}
+ if(req.method!='POST')return res.status(405).end();
+ const w=process.env.ADMIN_PASSWORD||'';
+ if(!w||!process.env.AUTH_SECRET)return res.status(500).json({error:'ADMIN_PASSWORD / AUTH_SECRET belum diatur'});
+ const k='lf:'+L.ip(req);if(+(await L.db(['GET',k]))>=8)return res.status(429).json({error:'Terlalu banyak percobaan. Coba lagi 15 menit.'});
+ if(!crypto.timingSafeEqual(h(String(L.body(req).password||'')),h(w))){await L.db(['INCR',k]);await L.db(['EXPIRE',k,900]);await new Promise(r=>setTimeout(r,700));return res.status(401).json({error:'Password salah'})}
+ res.setHeader('Set-Cookie',`adm=${L.token()}; Path=/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict`);res.json({ok:true})
+}catch(e){res.status(500).json({error:e.message})}};
+
+const L=require('./_lib'),F=['n','tl','tg','jk','jj','as','w','hp','al'],ST=['baru','diverifikasi','diterima','ditolak'];
+module.exports=async(req,res)=>{try{
+ if(req.method=='POST'){const b=L.body(req),d={};
+  for(const k of F){const v=String(b[k]||'').trim().slice(0,300);if(!v)return res.status(400).json({error:'Data tidak lengkap'});d[k]=v}
+  if(!/^(\+62|62|0)8\d{7,11}$/.test(d.hp.replace(/[\s-]/g,'')))return res.status(400).json({error:'No. WA tidak valid'});
+  if(!await L.db(['SET','rl:'+L.ip(req),'1','EX','20','NX']))return res.status(429).json({error:'Terlalu cepat, coba lagi sebentar'});
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  await L.db(['HSET','regs',id,JSON.stringify({id,ts:Date.now(),status:'baru',...d})]);return res.status(201).json({ok:true,id})}
+ if(!L.isAdmin(req))return res.status(401).json({error:'Belum login'});
+ if(req.method=='GET'){const a=await L.db(['HGETALL','regs'])||[],o=[];for(let i=1;i<a.length;i+=2)o.push(JSON.parse(a[i]));return res.json(o.sort((x,y)=>y.ts-x.ts))}
+ if(req.method=='PATCH'){const{id,status}=L.body(req);if(!ST.includes(status))return res.status(400).json({error:'Status tidak valid'});const s=await L.db(['HGET','regs',String(id)]);if(!s)return res.status(404).json({error:'Data tidak ada'});const r=JSON.parse(s);r.status=status;await L.db(['HSET','regs',r.id,JSON.stringify(r)]);return res.json(r)}
+ if(req.method=='DELETE'){await L.db(['HDEL','regs',String(req.query.id||'')]);return res.json({ok:true})}
+ res.status(405).end()}catch(e){res.status(500).json({error:e.message})}};
